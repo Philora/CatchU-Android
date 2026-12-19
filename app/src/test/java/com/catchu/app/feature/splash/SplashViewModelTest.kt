@@ -26,16 +26,6 @@ class SplashViewModelTest {
     }
 
     @Test
-    fun `default resolver starts at sign-in`() = runTest {
-        val viewModel = SplashViewModel(DefaultStartDestinationResolver())
-
-        viewModel.uiState.test {
-            assertEquals(UiState.Loading, awaitItem())
-            assertEquals(UiState.Success(StartDestination.Auth), awaitItem())
-        }
-    }
-
-    @Test
     fun `shows an error when resolving fails, and recovers on retry`() = runTest {
         val failure = IOException("storage unavailable")
         var attempts = 0

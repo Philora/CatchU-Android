@@ -45,7 +45,8 @@ Single `:app` module, packaged by feature (`com.catchu.app`):
 
 ```
 core/designsystem   CatchUTheme (light/dark colour schemes, typography), shared components
-core/network        CatchUApi (Retrofit), NetworkResult, API models
+core/network        CatchUApi (Retrofit), NetworkResult, API models, access token and refresh
+core/session        SessionRepository (who is signed in), encrypted session storage
 core/common/ui      UiState<T> (Loading / Success / Error) and UiText
 feature/<name>      one package per feature: screens, ViewModels, Hilt modules
 navigation          type-safe routes, CatchUNavHost, CatchUApp (scaffold + bottom bar)
@@ -61,7 +62,18 @@ Splash ─▶ Auth graph (Phone ─▶ OTP, Phone ─▶ Social sign-in)
        ─▶ Main graph (bottom bar: Friends · Meetings · Profile)
 ```
 
-Signing in clears the Auth screens, finishing onboarding clears Onboarding, and signing out clears everything, so Back never returns to a finished flow.
+Finishing onboarding clears Onboarding, and signing in or out clears everything, so Back never returns to a finished flow.
+
+## Session
+
+`SessionRepository.authState` is the single source of truth for who is signed in. Screens do not navigate after sign-in or sign-out; they call `signIn()` or `signOut()`, and `CatchUApp` moves the user to the right graph.
+
+- **Launch:** Splash reads the stored session and opens Auth, Onboarding or Main. It makes no API call, so the app opens offline.
+- **Storage:** the tokens, user id and onboarding flag are one DataStore file, encrypted with a key that never leaves the Android Keystore. If the file cannot be decrypted, the user is signed out.
+- **Requests:** `AuthInterceptor` adds the bearer token to every `CatchUApi` function that is not marked `@Unauthenticated` (`security: []` in the spec; the contract test compares them).
+- **Expiry:** on a 401, `TokenAuthenticator` refreshes the tokens and repeats the request. Requests that fail together share one refresh, because the server ends the session if a refresh token is used twice. If the refresh token is rejected, the user is signed out; if the server is unreachable, they are not.
+
+Only `prod` uses the interceptor and authenticator, because `mock` makes no HTTP requests. `SessionNetworkTest` covers them against a local server.
 
 ## API
 
@@ -77,7 +89,7 @@ Signing in clears the Auth screens, finishing onboarding clears Onboarding, and 
 | New account that needs onboarding | any other valid number, such as `+14155550123` |
 | OTP | `123456` (anything else is rejected) |
 
-The screens start using the API on Day 5.
+The sign-in buttons are placeholders that use the OTP above, or a made-up Google or Facebook token, so they only work in `mock`. Days 5–7 replace them.
 
 ## Code style
 

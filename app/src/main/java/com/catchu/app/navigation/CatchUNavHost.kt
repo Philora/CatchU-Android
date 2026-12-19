@@ -23,11 +23,12 @@ import com.catchu.app.feature.splash.StartDestination
 /**
  * The whole navigation graph: Splash, then Auth -> Onboarding -> Main.
  *
- * Screens never see the NavController. They expose callbacks such as `onVerified`, and this file
- * decides where each callback leads and which back stack entries to clear.
+ * Screens never see the NavController. They expose callbacks such as `onFinished`, and this file
+ * decides where each callback leads and which back stack entries to clear. Signing in and out has no
+ * callback: those screens change the session, and [CatchUApp] reacts to it.
  */
 @Composable
-fun CatchUNavHost(navController: NavHostController, modifier: Modifier = Modifier) {
+fun CatchUNavHost(navController: NavHostController, onSignOut: () -> Unit, modifier: Modifier = Modifier) {
     NavHost(navController = navController, startDestination = SplashRoute, modifier = modifier) {
         composable<SplashRoute> {
             SplashScreen(
@@ -40,7 +41,7 @@ fun CatchUNavHost(navController: NavHostController, modifier: Modifier = Modifie
         }
         authGraph(navController)
         onboardingGraph(navController)
-        mainGraph(navController)
+        mainGraph(onSignOut)
     }
 }
 
@@ -56,15 +57,11 @@ private fun NavGraphBuilder.authGraph(navController: NavHostController) {
             val route = backStackEntry.toRoute<OtpRoute>()
             OtpScreen(
                 phoneNumber = route.phoneNumber,
-                onVerified = navController::navigateToOnboarding,
                 onNavigateBack = navController::navigateUp
             )
         }
         composable<SocialSignInRoute> {
-            SocialSignInScreen(
-                onSignedIn = navController::navigateToOnboarding,
-                onNavigateBack = navController::navigateUp
-            )
+            SocialSignInScreen(onNavigateBack = navController::navigateUp)
         }
     }
 }
@@ -77,13 +74,13 @@ private fun NavGraphBuilder.onboardingGraph(navController: NavHostController) {
     }
 }
 
-private fun NavGraphBuilder.mainGraph(navController: NavHostController) {
+private fun NavGraphBuilder.mainGraph(onSignOut: () -> Unit) {
     navigation<MainGraph>(startDestination = FriendsRoute) {
         composable<FriendsRoute> { FriendsScreen() }
         composable<MeetingsRoute> { MeetingsScreen() }
         composable<ProfileRoute> {
             val buildInfo = remember { BuildInfo.current() }
-            ProfileScreen(buildInfo = buildInfo, onSignOut = navController::navigateToAuthClearingBackStack)
+            ProfileScreen(buildInfo = buildInfo, onSignOut = onSignOut)
         }
     }
 }
@@ -94,17 +91,18 @@ private fun StartDestination.toGraphRoute(): Any = when (this) {
     StartDestination.Main -> MainGraph
 }
 
-/** After sign-in, Back must not return to the sign-in screens. */
-private fun NavHostController.navigateToOnboarding() {
-    navigate(OnboardingGraph) { popUpTo<AuthGraph> { inclusive = true } }
-}
-
 private fun NavHostController.navigateToMain() {
     navigate(MainGraph) { popUpTo<OnboardingGraph> { inclusive = true } }
 }
 
-private fun NavHostController.navigateToAuthClearingBackStack() {
-    navigate(AuthGraph) { popUpTo(graph.id) { inclusive = true } }
+/** After signing in or out, Back must not return to the screens from before. */
+fun NavHostController.navigateClearingBackStack(destination: StartDestination) {
+    if (currentDestination.isInGraph(MainGraph::class)) {
+        // The other tabs are saved outside the back stack, and must not be restored for the next user.
+        clearBackStack(MeetingsRoute)
+        clearBackStack(ProfileRoute)
+    }
+    navigate(destination.toGraphRoute()) { popUpTo(graph.id) { inclusive = true } }
 }
 
 /**

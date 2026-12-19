@@ -25,6 +25,7 @@
     <string name="auth_social_description">Use your Google or Facebook account. You can link the other one later.</string>
     <string name="auth_social_google">Continue with Google</string>
     <string name="auth_social_facebook">Continue with Facebook</string>
+    <string name="auth_sign_in_error">Couldn\'t sign in. Please try again.</string>
 
     <string name="onboarding_title">Your profile</string>
     <string name="onboarding_heading">Set up your profile</string>
